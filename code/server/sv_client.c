@@ -720,7 +720,7 @@ the wrong gamestate.
 static void SV_SendClientGameState( client_t *client ) {
 	int			start;
 	entityState_t	*base, nullstate;
-	msg_t		msg;
+	q3_msg_t		msg;
 	byte		msgBuffer[MAX_MSGLEN];
 
  	Com_DPrintf ("SV_SendClientGameState() for %s\n", client->name);
@@ -936,7 +936,7 @@ Check to see if the client wants a file, open it if needed and start pumping the
 Fill up msg with data, return number of download blocks added
 ==================
 */
-int SV_WriteDownloadToClient(client_t *cl, msg_t *msg)
+int SV_WriteDownloadToClient(client_t *cl, q3_msg_t *msg)
 {
 	int curindex;
 	int unreferenced = 1;
@@ -1180,7 +1180,7 @@ int SV_SendDownloadMessages(void)
 {
 	int i, numDLs = 0, retval;
 	client_t *cl;
-	msg_t msg;
+	q3_msg_t msg;
 	byte msgBuffer[MAX_MSGLEN];
 	
 	for(i=0; i < sv_maxclients->integer; i++)
@@ -1601,7 +1601,7 @@ void SV_ExecuteClientCommand( client_t *cl, const char *s, qboolean clientOK ) {
 SV_ClientCommand
 ===============
 */
-static qboolean SV_ClientCommand( client_t *cl, msg_t *msg ) {
+static qboolean SV_ClientCommand( client_t *cl, q3_msg_t *msg ) {
 	int		seq;
 	const char	*s;
 	qboolean clientOk = qtrue;
@@ -1684,7 +1684,7 @@ On very fast clients, there may be multiple usercmd packed into
 each of the backup packets.
 ==================
 */
-static void SV_UserMove( client_t *cl, msg_t *msg, qboolean delta ) {
+static void SV_UserMove( client_t *cl, q3_msg_t *msg, qboolean delta ) {
 	int			i, key;
 	int			cmdCount;
 	usercmd_t	nullcmd;
@@ -1803,7 +1803,7 @@ static qboolean SV_ShouldIgnoreVoipSender(const client_t *cl)
 }
 
 static
-void SV_UserVoip(client_t *cl, msg_t *msg, qboolean ignoreData)
+void SV_UserVoip(client_t *cl, q3_msg_t *msg, qboolean ignoreData)
 {
 	int sender, generation, sequence, frames, packetsize;
 	uint8_t recips[(MAX_CLIENTS + 7) / 8];
@@ -1907,7 +1907,7 @@ SV_ExecuteClientMessage
 Parse a client packet
 ===================
 */
-void SV_ExecuteClientMessage( client_t *cl, msg_t *msg ) {
+void SV_ExecuteClientMessage( client_t *cl, q3_msg_t *msg ) {
 	int			c;
 	int			serverId;
 

@@ -2162,7 +2162,7 @@ sysEvent_t	Com_GetEvent( void ) {
 Com_RunAndTimeServerPacket
 =================
 */
-void Com_RunAndTimeServerPacket( netadr_t *evFrom, msg_t *buf ) {
+void Com_RunAndTimeServerPacket( netadr_t *evFrom, q3_msg_t *buf ) {
 	int		t1, t2, msec;
 
 	t1 = 0;
@@ -2193,7 +2193,7 @@ int Com_EventLoop( void ) {
 	sysEvent_t	ev;
 	netadr_t	evFrom;
 	byte		bufData[MAX_MSGLEN];
-	msg_t		buf;
+	q3_msg_t		buf;
 
 	MSG_Init( &buf, bufData, sizeof( bufData ) );
 

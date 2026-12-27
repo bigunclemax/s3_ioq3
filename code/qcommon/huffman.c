@@ -340,7 +340,7 @@ void Huff_offsetTransmit (huff_t *huff, int ch, byte *fout, int *offset, int max
 	*offset = bloc;
 }
 
-void Huff_Decompress(msg_t *mbuf, int offset) {
+void Huff_Decompress(q3_msg_t *mbuf, int offset) {
 	int			ch, cch, i, j, size, bitOffset, bitCount;
 	byte		seq[65536];
 	byte*		buffer;
@@ -399,7 +399,7 @@ void Huff_Decompress(msg_t *mbuf, int offset) {
 
 extern 	int oldsize;
 
-void Huff_Compress(msg_t *mbuf, int offset) {
+void Huff_Compress(q3_msg_t *mbuf, int offset) {
 	int			i, ch, size;
 	byte		seq[65536];
 	byte*		buffer;

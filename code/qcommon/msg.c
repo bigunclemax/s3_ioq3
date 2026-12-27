@@ -41,7 +41,7 @@ int oldsize = 0;
 
 void MSG_initHuffman( void );
 
-void MSG_Init( msg_t *buf, byte *data, int length ) {
+void MSG_Init( q3_msg_t *buf, byte *data, int length ) {
 	if (!msgInit) {
 		MSG_initHuffman();
 	}
@@ -50,7 +50,7 @@ void MSG_Init( msg_t *buf, byte *data, int length ) {
 	buf->maxsize = length;
 }
 
-void MSG_InitOOB( msg_t *buf, byte *data, int length ) {
+void MSG_InitOOB( q3_msg_t *buf, byte *data, int length ) {
 	if (!msgInit) {
 		MSG_initHuffman();
 	}
@@ -60,35 +60,35 @@ void MSG_InitOOB( msg_t *buf, byte *data, int length ) {
 	buf->oob = qtrue;
 }
 
-void MSG_Clear( msg_t *buf ) {
+void MSG_Clear( q3_msg_t *buf ) {
 	buf->cursize = 0;
 	buf->overflowed = qfalse;
 	buf->bit = 0;					//<- in bits
 }
 
 
-void MSG_Bitstream( msg_t *buf ) {
+void MSG_Bitstream( q3_msg_t *buf ) {
 	buf->oob = qfalse;
 }
 
-void MSG_BeginReading( msg_t *msg ) {
+void MSG_BeginReading( q3_msg_t *msg ) {
 	msg->readcount = 0;
 	msg->bit = 0;
 	msg->oob = qfalse;
 }
 
-void MSG_BeginReadingOOB( msg_t *msg ) {
+void MSG_BeginReadingOOB( q3_msg_t *msg ) {
 	msg->readcount = 0;
 	msg->bit = 0;
 	msg->oob = qtrue;
 }
 
-void MSG_Copy(msg_t *buf, byte *data, int length, msg_t *src)
+void MSG_Copy(q3_msg_t *buf, byte *data, int length, q3_msg_t *src)
 {
 	if (length<src->cursize) {
-		Com_Error( ERR_DROP, "MSG_Copy: can't copy into a smaller msg_t buffer");
+		Com_Error( ERR_DROP, "MSG_Copy: can't copy into a smaller q3_msg_t buffer");
 	}
-	Com_Memcpy(buf, src, sizeof(msg_t));
+	Com_Memcpy(buf, src, sizeof(q3_msg_t));
 	buf->data = data;
 	Com_Memcpy(buf->data, src->data, src->cursize);
 }
@@ -102,7 +102,7 @@ bit functions
 */
 
 // negative bit values include signs
-void MSG_WriteBits( msg_t *msg, int value, int bits ) {
+void MSG_WriteBits( q3_msg_t *msg, int value, int bits ) {
 	int	i;
 
 	oldsize += bits;
@@ -172,7 +172,7 @@ void MSG_WriteBits( msg_t *msg, int value, int bits ) {
 	}
 }
 
-int MSG_ReadBits( msg_t *msg, int bits ) {
+int MSG_ReadBits( q3_msg_t *msg, int bits ) {
 	int			value;
 	int			get;
 	qboolean	sgn;
@@ -267,7 +267,7 @@ int MSG_ReadBits( msg_t *msg, int bits ) {
 // writing functions
 //
 
-void MSG_WriteChar( msg_t *sb, int c ) {
+void MSG_WriteChar( q3_msg_t *sb, int c ) {
 #ifdef PARANOID
 	if (c < -128 || c > 127)
 		Com_Error (ERR_FATAL, "MSG_WriteChar: range error");
@@ -276,7 +276,7 @@ void MSG_WriteChar( msg_t *sb, int c ) {
 	MSG_WriteBits( sb, c, 8 );
 }
 
-void MSG_WriteByte( msg_t *sb, int c ) {
+void MSG_WriteByte( q3_msg_t *sb, int c ) {
 #ifdef PARANOID
 	if (c < 0 || c > 255)
 		Com_Error (ERR_FATAL, "MSG_WriteByte: range error");
@@ -285,14 +285,14 @@ void MSG_WriteByte( msg_t *sb, int c ) {
 	MSG_WriteBits( sb, c, 8 );
 }
 
-void MSG_WriteData( msg_t *buf, const void *data, int length ) {
+void MSG_WriteData( q3_msg_t *buf, const void *data, int length ) {
 	int i;
 	for(i=0;i<length;i++) {
 		MSG_WriteByte(buf, ((byte *)data)[i]);
 	}
 }
 
-void MSG_WriteShort( msg_t *sb, int c ) {
+void MSG_WriteShort( q3_msg_t *sb, int c ) {
 #ifdef PARANOID
 	if (c < ((short)0x8000) || c > (short)0x7fff)
 		Com_Error (ERR_FATAL, "MSG_WriteShort: range error");
@@ -301,17 +301,17 @@ void MSG_WriteShort( msg_t *sb, int c ) {
 	MSG_WriteBits( sb, c, 16 );
 }
 
-void MSG_WriteLong( msg_t *sb, int c ) {
+void MSG_WriteLong( q3_msg_t *sb, int c ) {
 	MSG_WriteBits( sb, c, 32 );
 }
 
-void MSG_WriteFloat( msg_t *sb, float f ) {
+void MSG_WriteFloat( q3_msg_t *sb, float f ) {
 	floatint_t dat;
 	dat.f = f;
 	MSG_WriteBits( sb, dat.i, 32 );
 }
 
-void MSG_WriteString( msg_t *sb, const char *s ) {
+void MSG_WriteString( q3_msg_t *sb, const char *s ) {
 	if ( !s ) {
 		MSG_WriteData (sb, "", 1);
 	} else {
@@ -337,7 +337,7 @@ void MSG_WriteString( msg_t *sb, const char *s ) {
 	}
 }
 
-void MSG_WriteBigString( msg_t *sb, const char *s ) {
+void MSG_WriteBigString( q3_msg_t *sb, const char *s ) {
 	if ( !s ) {
 		MSG_WriteData (sb, "", 1);
 	} else {
@@ -363,11 +363,11 @@ void MSG_WriteBigString( msg_t *sb, const char *s ) {
 	}
 }
 
-void MSG_WriteAngle( msg_t *sb, float f ) {
+void MSG_WriteAngle( q3_msg_t *sb, float f ) {
 	MSG_WriteByte (sb, (int)(f*256/360) & 255);
 }
 
-void MSG_WriteAngle16( msg_t *sb, float f ) {
+void MSG_WriteAngle16( q3_msg_t *sb, float f ) {
 	MSG_WriteShort (sb, ANGLE2SHORT(f));
 }
 
@@ -379,7 +379,7 @@ void MSG_WriteAngle16( msg_t *sb, float f ) {
 //
 
 // returns -1 if no more characters are available
-int MSG_ReadChar (msg_t *msg ) {
+int MSG_ReadChar (q3_msg_t *msg ) {
 	int	c;
 	
 	c = (signed char)MSG_ReadBits( msg, 8 );
@@ -390,7 +390,7 @@ int MSG_ReadChar (msg_t *msg ) {
 	return c;
 }
 
-int MSG_ReadByte( msg_t *msg ) {
+int MSG_ReadByte( q3_msg_t *msg ) {
 	int	c;
 	
 	c = (unsigned char)MSG_ReadBits( msg, 8 );
@@ -400,7 +400,7 @@ int MSG_ReadByte( msg_t *msg ) {
 	return c;
 }
 
-int MSG_LookaheadByte( msg_t *msg ) {
+int MSG_LookaheadByte( q3_msg_t *msg ) {
 	const int bloc = Huff_getBloc();
 	const int readcount = msg->readcount;
 	const int bit = msg->bit;
@@ -411,7 +411,7 @@ int MSG_LookaheadByte( msg_t *msg ) {
 	return c;
 }
 
-int MSG_ReadShort( msg_t *msg ) {
+int MSG_ReadShort( q3_msg_t *msg ) {
 	int	c;
 	
 	c = (short)MSG_ReadBits( msg, 16 );
@@ -422,7 +422,7 @@ int MSG_ReadShort( msg_t *msg ) {
 	return c;
 }
 
-int MSG_ReadLong( msg_t *msg ) {
+int MSG_ReadLong( q3_msg_t *msg ) {
 	int	c;
 	
 	c = MSG_ReadBits( msg, 32 );
@@ -433,7 +433,7 @@ int MSG_ReadLong( msg_t *msg ) {
 	return c;
 }
 
-float MSG_ReadFloat( msg_t *msg ) {
+float MSG_ReadFloat( q3_msg_t *msg ) {
 	floatint_t dat;
 	
 	dat.i = MSG_ReadBits( msg, 32 );
@@ -444,7 +444,7 @@ float MSG_ReadFloat( msg_t *msg ) {
 	return dat.f;	
 }
 
-char *MSG_ReadString( msg_t *msg ) {
+char *MSG_ReadString( q3_msg_t *msg ) {
 	static char	string[MAX_STRING_CHARS];
 	int		l,c;
 	
@@ -474,7 +474,7 @@ char *MSG_ReadString( msg_t *msg ) {
 	return string;
 }
 
-char *MSG_ReadBigString( msg_t *msg ) {
+char *MSG_ReadBigString( q3_msg_t *msg ) {
 	static char	string[BIG_INFO_STRING];
 	int		l,c;
 	
@@ -504,7 +504,7 @@ char *MSG_ReadBigString( msg_t *msg ) {
 	return string;
 }
 
-char *MSG_ReadStringLine( msg_t *msg ) {
+char *MSG_ReadStringLine( q3_msg_t *msg ) {
 	static char	string[MAX_STRING_CHARS];
 	int		l,c;
 
@@ -534,11 +534,11 @@ char *MSG_ReadStringLine( msg_t *msg ) {
 	return string;
 }
 
-float MSG_ReadAngle16( msg_t *msg ) {
+float MSG_ReadAngle16( q3_msg_t *msg ) {
 	return SHORT2ANGLE(MSG_ReadShort(msg));
 }
 
-void MSG_ReadData( msg_t *msg, void *data, int len ) {
+void MSG_ReadData( q3_msg_t *msg, void *data, int len ) {
 	int		i;
 
 	for (i=0 ; i<len ; i++) {
@@ -585,7 +585,7 @@ int kbitmask[32] = {
 	0x1FFFFFFF,	0x3FFFFFFF,	0x7FFFFFFF,	0xFFFFFFFF,
 };
 
-void MSG_WriteDeltaKey( msg_t *msg, int key, int oldV, int newV, int bits ) {
+void MSG_WriteDeltaKey( q3_msg_t *msg, int key, int oldV, int newV, int bits ) {
 	if ( oldV == newV ) {
 		MSG_WriteBits( msg, 0, 1 );
 		return;
@@ -594,14 +594,14 @@ void MSG_WriteDeltaKey( msg_t *msg, int key, int oldV, int newV, int bits ) {
 	MSG_WriteBits( msg, newV ^ key, bits );
 }
 
-int	MSG_ReadDeltaKey( msg_t *msg, int key, int oldV, int bits ) {
+int	MSG_ReadDeltaKey( q3_msg_t *msg, int key, int oldV, int bits ) {
 	if ( MSG_ReadBits( msg, 1 ) ) {
 		return MSG_ReadBits( msg, bits ) ^ (key & kbitmask[ bits - 1 ]);
 	}
 	return oldV;
 }
 
-void MSG_WriteDeltaKeyFloat( msg_t *msg, int key, float oldV, float newV ) {
+void MSG_WriteDeltaKeyFloat( q3_msg_t *msg, int key, float oldV, float newV ) {
 	floatint_t fi;
 	if ( oldV == newV ) {
 		MSG_WriteBits( msg, 0, 1 );
@@ -612,7 +612,7 @@ void MSG_WriteDeltaKeyFloat( msg_t *msg, int key, float oldV, float newV ) {
 	MSG_WriteBits( msg, fi.i ^ key, 32 );
 }
 
-float MSG_ReadDeltaKeyFloat( msg_t *msg, int key, float oldV ) {
+float MSG_ReadDeltaKeyFloat( q3_msg_t *msg, int key, float oldV ) {
 	if ( MSG_ReadBits( msg, 1 ) ) {
 		floatint_t fi;
 
@@ -636,7 +636,7 @@ usercmd_t communication
 MSG_WriteDeltaUsercmdKey
 =====================
 */
-void MSG_WriteDeltaUsercmdKey( msg_t *msg, int key, usercmd_t *from, usercmd_t *to ) {
+void MSG_WriteDeltaUsercmdKey( q3_msg_t *msg, int key, usercmd_t *from, usercmd_t *to ) {
 	if ( to->serverTime - from->serverTime < 256 ) {
 		MSG_WriteBits( msg, 1, 1 );
 		MSG_WriteBits( msg, to->serverTime - from->serverTime, 8 );
@@ -674,7 +674,7 @@ void MSG_WriteDeltaUsercmdKey( msg_t *msg, int key, usercmd_t *from, usercmd_t *
 MSG_ReadDeltaUsercmdKey
 =====================
 */
-void MSG_ReadDeltaUsercmdKey( msg_t *msg, int key, usercmd_t *from, usercmd_t *to ) {
+void MSG_ReadDeltaUsercmdKey( q3_msg_t *msg, int key, usercmd_t *from, usercmd_t *to ) {
 	if ( MSG_ReadBits( msg, 1 ) ) {
 		to->serverTime = from->serverTime + MSG_ReadBits( msg, 8 );
 	} else {
@@ -813,7 +813,7 @@ If force is not set, then nothing at all will be generated if the entity is
 identical, under the assumption that the in-order delta code will catch it.
 ==================
 */
-void MSG_WriteDeltaEntity( msg_t *msg, struct entityState_s *from, struct entityState_s *to, 
+void MSG_WriteDeltaEntity( q3_msg_t *msg, struct entityState_s *from, struct entityState_s *to, 
 						   qboolean force ) {
 	int			i, lc;
 	int			numFields;
@@ -930,7 +930,7 @@ If the delta removes the entity, entityState_t->number will be set to MAX_GENTIT
 Can go from either a baseline or a previous packet_entity
 ==================
 */
-void MSG_ReadDeltaEntity( msg_t *msg, entityState_t *from, entityState_t *to, 
+void MSG_ReadDeltaEntity( q3_msg_t *msg, entityState_t *from, entityState_t *to, 
 						 int number) {
 	int			i, lc;
 	int			numFields;
@@ -1116,7 +1116,7 @@ MSG_WriteDeltaPlayerstate
 
 =============
 */
-void MSG_WriteDeltaPlayerstate( msg_t *msg, struct playerState_s *from, struct playerState_s *to ) {
+void MSG_WriteDeltaPlayerstate( q3_msg_t *msg, struct playerState_s *from, struct playerState_s *to ) {
 	int				i;
 	playerState_t	dummy;
 	int				statsbits;
@@ -1268,7 +1268,7 @@ void MSG_WriteDeltaPlayerstate( msg_t *msg, struct playerState_s *from, struct p
 MSG_ReadDeltaPlayerstate
 ===================
 */
-void MSG_ReadDeltaPlayerstate (msg_t *msg, playerState_t *from, playerState_t *to ) {
+void MSG_ReadDeltaPlayerstate (q3_msg_t *msg, playerState_t *from, playerState_t *to ) {
 	int			i, lc;
 	int			bits;
 	netField_t	*field;

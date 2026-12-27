@@ -20,3 +20,9 @@ list(APPEND COMMON_LIBRARIES
     ${CMAKE_DL_LIBS}    # Dynamic loader
     m                   # Math library
 )
+
+# QNX has dlopen/dlsym in libc (no libdl) and sockets in libsocket.
+if(CMAKE_C_COMPILER MATCHES "qnx")
+    list(REMOVE_ITEM COMMON_LIBRARIES dl)
+    list(APPEND COMMON_LIBRARIES socket)
+endif()

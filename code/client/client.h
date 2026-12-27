@@ -521,11 +521,11 @@ void CL_Voip_f( void );
 #endif
 
 void CL_SystemInfoChanged( void );
-void CL_ParseServerMessage( msg_t *msg );
+void CL_ParseServerMessage( q3_msg_t *msg );
 
 //====================================================================
 
-void	CL_ServerInfoPacket( netadr_t from, msg_t *msg );
+void	CL_ServerInfoPacket( netadr_t from, q3_msg_t *msg );
 void	CL_LocalServers_f( void );
 void	CL_GlobalServers_f( void );
 void	CL_FavoriteServers_f( void );
@@ -623,8 +623,8 @@ void LAN_SaveServersToCache( void );
 //
 // cl_net_chan.c
 //
-void CL_Netchan_Transmit( netchan_t *chan, msg_t* msg);	//int length, const byte *data );
-qboolean CL_Netchan_Process( netchan_t *chan, msg_t *msg );
+void CL_Netchan_Transmit( netchan_t *chan, q3_msg_t* msg);	//int length, const byte *data );
+qboolean CL_Netchan_Process( netchan_t *chan, q3_msg_t *msg );
 
 //
 // cl_avi.c
@@ -639,5 +639,5 @@ qboolean CL_VideoRecording( void );
 //
 // cl_main.c
 //
-void CL_WriteDemoMessage ( msg_t *msg, int headerBytes );
+void CL_WriteDemoMessage ( q3_msg_t *msg, int headerBytes );
 

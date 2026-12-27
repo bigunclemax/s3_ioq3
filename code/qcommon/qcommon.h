@@ -41,63 +41,63 @@ typedef struct {
 	int		cursize;
 	int		readcount;
 	int		bit;				// for bitwise reads and writes
-} msg_t;
+} q3_msg_t;
 
-void MSG_Init (msg_t *buf, byte *data, int length);
-void MSG_InitOOB( msg_t *buf, byte *data, int length );
-void MSG_Clear (msg_t *buf);
-void MSG_WriteData (msg_t *buf, const void *data, int length);
-void MSG_Bitstream( msg_t *buf );
+void MSG_Init (q3_msg_t *buf, byte *data, int length);
+void MSG_InitOOB( q3_msg_t *buf, byte *data, int length );
+void MSG_Clear (q3_msg_t *buf);
+void MSG_WriteData (q3_msg_t *buf, const void *data, int length);
+void MSG_Bitstream( q3_msg_t *buf );
 
 // TTimo
-// copy a msg_t in case we need to store it as is for a bit
-// (as I needed this to keep an msg_t from a static var for later use)
+// copy a q3_msg_t in case we need to store it as is for a bit
+// (as I needed this to keep an q3_msg_t from a static var for later use)
 // sets data buffer as MSG_Init does prior to do the copy
-void MSG_Copy(msg_t *buf, byte *data, int length, msg_t *src);
+void MSG_Copy(q3_msg_t *buf, byte *data, int length, q3_msg_t *src);
 
 struct usercmd_s;
 struct entityState_s;
 struct playerState_s;
 
-void MSG_WriteBits( msg_t *msg, int value, int bits );
+void MSG_WriteBits( q3_msg_t *msg, int value, int bits );
 
-void MSG_WriteChar (msg_t *sb, int c);
-void MSG_WriteByte (msg_t *sb, int c);
-void MSG_WriteShort (msg_t *sb, int c);
-void MSG_WriteLong (msg_t *sb, int c);
-void MSG_WriteFloat (msg_t *sb, float f);
-void MSG_WriteString (msg_t *sb, const char *s);
-void MSG_WriteBigString (msg_t *sb, const char *s);
-void MSG_WriteAngle16 (msg_t *sb, float f);
+void MSG_WriteChar (q3_msg_t *sb, int c);
+void MSG_WriteByte (q3_msg_t *sb, int c);
+void MSG_WriteShort (q3_msg_t *sb, int c);
+void MSG_WriteLong (q3_msg_t *sb, int c);
+void MSG_WriteFloat (q3_msg_t *sb, float f);
+void MSG_WriteString (q3_msg_t *sb, const char *s);
+void MSG_WriteBigString (q3_msg_t *sb, const char *s);
+void MSG_WriteAngle16 (q3_msg_t *sb, float f);
 int MSG_HashKey(const char *string, int maxlen);
 
-void	MSG_BeginReading (msg_t *sb);
-void	MSG_BeginReadingOOB(msg_t *sb);
+void	MSG_BeginReading (q3_msg_t *sb);
+void	MSG_BeginReadingOOB(q3_msg_t *sb);
 
-int		MSG_ReadBits( msg_t *msg, int bits );
+int		MSG_ReadBits( q3_msg_t *msg, int bits );
 
-int		MSG_ReadChar (msg_t *sb);
-int		MSG_ReadByte (msg_t *sb);
-int		MSG_ReadShort (msg_t *sb);
-int		MSG_ReadLong (msg_t *sb);
-float	MSG_ReadFloat (msg_t *sb);
-char	*MSG_ReadString (msg_t *sb);
-char	*MSG_ReadBigString (msg_t *sb);
-char	*MSG_ReadStringLine (msg_t *sb);
-float	MSG_ReadAngle16 (msg_t *sb);
-void	MSG_ReadData (msg_t *sb, void *buffer, int size);
-int		MSG_LookaheadByte (msg_t *msg);
+int		MSG_ReadChar (q3_msg_t *sb);
+int		MSG_ReadByte (q3_msg_t *sb);
+int		MSG_ReadShort (q3_msg_t *sb);
+int		MSG_ReadLong (q3_msg_t *sb);
+float	MSG_ReadFloat (q3_msg_t *sb);
+char	*MSG_ReadString (q3_msg_t *sb);
+char	*MSG_ReadBigString (q3_msg_t *sb);
+char	*MSG_ReadStringLine (q3_msg_t *sb);
+float	MSG_ReadAngle16 (q3_msg_t *sb);
+void	MSG_ReadData (q3_msg_t *sb, void *buffer, int size);
+int		MSG_LookaheadByte (q3_msg_t *msg);
 
-void MSG_WriteDeltaUsercmdKey( msg_t *msg, int key, usercmd_t *from, usercmd_t *to );
-void MSG_ReadDeltaUsercmdKey( msg_t *msg, int key, usercmd_t *from, usercmd_t *to );
+void MSG_WriteDeltaUsercmdKey( q3_msg_t *msg, int key, usercmd_t *from, usercmd_t *to );
+void MSG_ReadDeltaUsercmdKey( q3_msg_t *msg, int key, usercmd_t *from, usercmd_t *to );
 
-void MSG_WriteDeltaEntity( msg_t *msg, struct entityState_s *from, struct entityState_s *to
+void MSG_WriteDeltaEntity( q3_msg_t *msg, struct entityState_s *from, struct entityState_s *to
 						   , qboolean force );
-void MSG_ReadDeltaEntity( msg_t *msg, entityState_t *from, entityState_t *to, 
+void MSG_ReadDeltaEntity( q3_msg_t *msg, entityState_t *from, entityState_t *to, 
 						 int number );
 
-void MSG_WriteDeltaPlayerstate( msg_t *msg, struct playerState_s *from, struct playerState_s *to );
-void MSG_ReadDeltaPlayerstate( msg_t *msg, struct playerState_s *from, struct playerState_s *to );
+void MSG_WriteDeltaPlayerstate( q3_msg_t *msg, struct playerState_s *from, struct playerState_s *to );
+void MSG_ReadDeltaPlayerstate( q3_msg_t *msg, struct playerState_s *from, struct playerState_s *to );
 
 
 void MSG_ReportChangeVectors_f( void );
@@ -175,7 +175,7 @@ qboolean	NET_IsLocalAddress (netadr_t adr);
 const char	*NET_AdrToString (netadr_t a);
 const char	*NET_AdrToStringwPort (netadr_t a);
 int		NET_StringToAdr ( const char *s, netadr_t *a, netadrtype_t family);
-qboolean	NET_GetLoopPacket (netsrc_t sock, netadr_t *net_from, msg_t *net_message);
+qboolean	NET_GetLoopPacket (netsrc_t sock, netadr_t *net_from, q3_msg_t *net_message);
 void		NET_JoinMulticast6(void);
 void		NET_LeaveMulticast6(void);
 void		NET_Sleep(int msec);
@@ -233,7 +233,7 @@ void Netchan_Setup(netsrc_t sock, netchan_t *chan, netadr_t adr, int qport, int 
 void Netchan_Transmit( netchan_t *chan, int length, const byte *data );
 void Netchan_TransmitNextFragment( netchan_t *chan );
 
-qboolean Netchan_Process( netchan_t *chan, msg_t *msg );
+qboolean Netchan_Process( netchan_t *chan, q3_msg_t *msg );
 
 
 /*
@@ -832,7 +832,7 @@ int			Com_Filter(char *filter, char *name, int casesensitive);
 int			Com_FilterPath(char *filter, char *name, int casesensitive);
 int			Com_RealTime(qtime_t *qtime);
 qboolean	Com_SafeMode( void );
-void		Com_RunAndTimeServerPacket(netadr_t *evFrom, msg_t *buf);
+void		Com_RunAndTimeServerPacket(netadr_t *evFrom, q3_msg_t *buf);
 
 qboolean	Com_IsVoipTarget(uint8_t *voipTargets, int voipTargetsSize, int clientNum);
 
@@ -992,7 +992,7 @@ void CL_MouseEvent( int dx, int dy, int time );
 
 void CL_JoystickEvent( int axis, int value, int time );
 
-void CL_PacketEvent( netadr_t from, msg_t *msg );
+void CL_PacketEvent( netadr_t from, q3_msg_t *msg );
 
 void CL_ConsolePrint( char *text );
 
@@ -1045,7 +1045,7 @@ void SCR_DebugGraph (float value);	// FIXME: move logging to common?
 void SV_Init( void );
 void SV_Shutdown( char *finalmsg );
 void SV_Frame( int msec );
-void SV_PacketEvent( netadr_t from, msg_t *msg );
+void SV_PacketEvent( netadr_t from, q3_msg_t *msg );
 int SV_FrameMsec(void);
 qboolean SV_GameCommand( void );
 int SV_SendQueuedPackets(void);
@@ -1200,8 +1200,8 @@ typedef struct {
 	huff_t		decompressor;
 } huffman_t;
 
-void	Huff_Compress(msg_t *buf, int offset);
-void	Huff_Decompress(msg_t *buf, int offset);
+void	Huff_Compress(q3_msg_t *buf, int offset);
+void	Huff_Decompress(q3_msg_t *buf, int offset);
 void	Huff_Init(huffman_t *huff);
 void	Huff_addRef(huff_t* huff, byte ch);
 int		Huff_Receive (node_t *node, int *ch, byte *fin);

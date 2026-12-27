@@ -221,6 +221,29 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #endif
 
+//=================================================================== QNX ===
+
+#if defined(__QNXNTO__)
+
+#define OS_STRING "qnx"
+#define ID_INLINE inline
+#define PATH_SEP '/'
+
+#if defined(__arm__)
+#define ARCH_STRING "arm"
+#if !defined(C_ONLY)
+#define HAVE_VM_COMPILED
+#endif
+#else
+#define ARCH_STRING "unknown"
+#endif
+
+#define Q3_LITTLE_ENDIAN
+
+#define DLL_EXT ".so"
+
+#endif
+
 //=================================================================== BSD ===
 
 #if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)

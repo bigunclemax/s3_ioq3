@@ -34,7 +34,7 @@ SV_Netchan_Encode
 
 ==============
 */
-static void SV_Netchan_Encode(client_t *client, msg_t *msg, const char *clientCommandString)
+static void SV_Netchan_Encode(client_t *client, q3_msg_t *msg, const char *clientCommandString)
 {
 	long i, index;
 	byte key, *string;
@@ -90,7 +90,7 @@ SV_Netchan_Decode
 
 ==============
 */
-static void SV_Netchan_Decode( client_t *client, msg_t *msg ) {
+static void SV_Netchan_Decode( client_t *client, q3_msg_t *msg ) {
 	int serverId, messageAcknowledge, reliableAcknowledge;
 	int i, index, srdc, sbit;
 	qboolean soob;
@@ -221,7 +221,7 @@ then buffer them and make sure they get sent in correct order
 ================
 */
 
-void SV_Netchan_Transmit( client_t *client, msg_t *msg)
+void SV_Netchan_Transmit( client_t *client, q3_msg_t *msg)
 {
 	MSG_WriteByte( msg, svc_EOF );
 
@@ -259,7 +259,7 @@ void SV_Netchan_Transmit( client_t *client, msg_t *msg)
 Netchan_SV_Process
 =================
 */
-qboolean SV_Netchan_Process( client_t *client, msg_t *msg ) {
+qboolean SV_Netchan_Process( client_t *client, q3_msg_t *msg ) {
 	int ret;
 	ret = Netchan_Process( &client->netchan, msg );
 	if (!ret)
