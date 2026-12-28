@@ -1196,7 +1196,7 @@ static qboolean IsMirror( const drawSurf_t *drawSurf, int entityNum )
 **
 ** Determines if a surface is completely offscreen.
 */
-static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128] ) {
+static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128], int *outNumVerts ) {
 	float shortest = 100000000;
 	int entityNum;
 	int numTriangles;
@@ -1215,6 +1215,9 @@ static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128
 	rb_surfaceTable[ *drawSurf->surface ]( drawSurf->surface );
 
 	assert( tess.numVertexes < 128 );
+	if ( outNumVerts ) {
+		*outNumVerts = tess.numVertexes;
+	}
 
 	for ( i = 0; i < tess.numVertexes; i++ )
 	{
@@ -1222,6 +1225,7 @@ static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128
 		unsigned int pointFlags = 0;
 
 		R_TransformModelToClip( tess.xyz[i], tr.or.modelMatrix, tr.viewParms.projectionMatrix, eye, clip );
+		Vector4Copy( clip, clipDest[i] );
 
 		for ( j = 0; j < 3; j++ )
 		{
@@ -1303,6 +1307,7 @@ qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum) {
 	viewParms_t		newParms;
 	viewParms_t		oldParms;
 	orientation_t	surface, camera;
+	int				portalVerts = 0;
 
 	// don't recursively mirror
 	if (tr.viewParms.isPortal) {
@@ -1310,12 +1315,12 @@ qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum) {
 		return qfalse;
 	}
 
-	if ( r_noportals->integer || (r_fastsky->integer == 1) ) {
+	if ( r_noportals->integer ) {
 		return qfalse;
 	}
 
 	// trivially reject portal/mirror
-	if ( SurfIsOffscreen( drawSurf, clipDest ) ) {
+	if ( SurfIsOffscreen( drawSurf, clipDest, &portalVerts ) ) {
 		return qfalse;
 	}
 
@@ -1326,6 +1331,55 @@ qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum) {
 	newParms.isPortal = qtrue;
 	newParms.zFar = 0.0f;
 	newParms.flags &= ~VPF_FARPLANEFRUSTUM;
+	newParms.useScissor = qfalse;
+
+	// Restrict the mirror view to the portal's screen-space bounding box
+	// (PowerVR SGX544 is fill-rate bound; drawing the full 800x480 mirrored
+	// scene for a small portal costs almost as much as the main view).
+	if ( portalVerts > 0 ) {
+		float minx = 1e9f, miny = 1e9f, maxx = -1e9f, maxy = -1e9f;
+		qboolean valid = qtrue;
+		int i;
+
+		for ( i = 0; i < portalVerts; i++ ) {
+			float invw, nx, ny;
+			if ( clipDest[i][3] <= 0.0001f ) {
+				valid = qfalse;
+				break;
+			}
+			invw = 1.0f / clipDest[i][3];
+			nx = clipDest[i][0] * invw;
+			ny = clipDest[i][1] * invw;
+			if ( nx < minx ) minx = nx;
+			if ( nx > maxx ) maxx = nx;
+			if ( ny < miny ) miny = ny;
+			if ( ny > maxy ) maxy = ny;
+		}
+
+		if ( valid ) {
+			float x0 = oldParms.viewportX + ( minx * 0.5f + 0.5f ) * oldParms.viewportWidth;
+			float x1 = oldParms.viewportX + ( maxx * 0.5f + 0.5f ) * oldParms.viewportWidth;
+			float y0 = oldParms.viewportY + ( miny * 0.5f + 0.5f ) * oldParms.viewportHeight;
+			float y1 = oldParms.viewportY + ( maxy * 0.5f + 0.5f ) * oldParms.viewportHeight;
+			int ix0 = (int)floor( x0 ) - 1;
+			int iy0 = (int)floor( y0 ) - 1;
+			int ix1 = (int)ceil( x1 ) + 1;
+			int iy1 = (int)ceil( y1 ) + 1;
+
+			if ( ix0 < oldParms.viewportX ) ix0 = oldParms.viewportX;
+			if ( iy0 < oldParms.viewportY ) iy0 = oldParms.viewportY;
+			if ( ix1 > oldParms.viewportX + oldParms.viewportWidth ) ix1 = oldParms.viewportX + oldParms.viewportWidth;
+			if ( iy1 > oldParms.viewportY + oldParms.viewportHeight ) iy1 = oldParms.viewportY + oldParms.viewportHeight;
+
+			if ( ix1 > ix0 && iy1 > iy0 ) {
+				newParms.useScissor = qtrue;
+				newParms.scissorX = ix0;
+				newParms.scissorY = iy0;
+				newParms.scissorWidth = ix1 - ix0;
+				newParms.scissorHeight = iy1 - iy0;
+			}
+		}
+	}
 	if ( !R_GetPortalOrientations( drawSurf, entityNum, &surface, &camera, 
 		newParms.pvsOrigin, &newParms.isMirror ) ) {
 		return qfalse;		// bad portal, no portalentity
@@ -1342,8 +1396,6 @@ qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum) {
 	R_MirrorVector (oldParms.or.axis[0], &surface, &camera, newParms.or.axis[0]);
 	R_MirrorVector (oldParms.or.axis[1], &surface, &camera, newParms.or.axis[1]);
 	R_MirrorVector (oldParms.or.axis[2], &surface, &camera, newParms.or.axis[2]);
-
-	// OPTIMIZE: restrict the viewport on the mirrored view
 
 	// render the mirror view
 	R_RenderView (&newParms);
