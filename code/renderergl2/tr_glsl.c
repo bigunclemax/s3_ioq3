@@ -300,6 +300,7 @@ static void GLSL_GetShaderHeader( GLenum shaderType, const GLchar *extra, char *
 
 			Q_strcat(dest, size, "precision mediump float;\n");
 
+
 			if (glRefConfig.shadowSamplers)
 			{
 				Q_strcat(dest, size, "precision mediump sampler2DShadow;\n");
@@ -540,6 +541,196 @@ static void GLSL_ShowProgramUniforms(GLuint program)
 	}
 }
 
+
+/* QNX/GLES2 shader program binary cache (GL_OES_get_program_binary) */
+typedef struct {
+	unsigned int magic;
+	unsigned int version;
+	unsigned int format;
+	unsigned int length;
+} glslCacheHeader_t;
+
+#define GLSL_CACHE_MAGIC   0x51435343u
+#define GLSL_CACHE_VERSION 1u
+
+static int glslCacheHits = 0;
+static int glslCacheSaved = 0;
+static int glslCacheReadFail = 0;
+static int glslCacheHdrFail = 0;
+static int glslCacheLinkFail = 0;
+static int glslCacheLogCount = 0;
+static int glslCacheMemHits = 0;
+
+/* Keep linked GL programs across renderer re-initialisation in the same GL
+ * context (map load does RE_Shutdown(0)+R_Init). PowerVR rejects reloading
+ * the same OES program binary inside an existing context, so the GLuint
+ * handles are kept in memory until the context is destroyed. */
+#define GLSL_MEM_PROGRAM_CACHE_SIZE 256
+typedef struct {
+	unsigned int hash;
+	GLuint program;
+} glslMemProgram_t;
+
+static glslMemProgram_t glslMemPrograms[GLSL_MEM_PROGRAM_CACHE_SIZE];
+static int glslMemProgramCount = 0;
+
+static GLuint GLSL_TakeMemCachedProgram( unsigned int hash )
+{
+	int i;
+
+	if ( !hash ) {
+		return 0;
+	}
+	for ( i = 0; i < glslMemProgramCount; i++ ) {
+		if ( glslMemPrograms[i].hash == hash ) {
+			GLuint program = glslMemPrograms[i].program;
+			glslMemPrograms[i] = glslMemPrograms[--glslMemProgramCount];
+			return program;
+		}
+	}
+	return 0;
+}
+
+static void GLSL_StoreMemCachedProgram( unsigned int hash, GLuint program )
+{
+	int i;
+
+	if ( !hash || !program ) {
+		return;
+	}
+	for ( i = 0; i < glslMemProgramCount; i++ ) {
+		if ( glslMemPrograms[i].hash == hash ) {
+			return;
+		}
+	}
+	if ( glslMemProgramCount >= GLSL_MEM_PROGRAM_CACHE_SIZE ) {
+		return;
+	}
+	glslMemPrograms[glslMemProgramCount].hash = hash;
+	glslMemPrograms[glslMemProgramCount].program = program;
+	glslMemProgramCount++;
+}
+
+void GLSL_ClearProgramCache( void )
+{
+	int i;
+
+	for ( i = 0; i < glslMemProgramCount; i++ ) {
+		if ( glslMemPrograms[i].program ) {
+			qglDeleteProgram( glslMemPrograms[i].program );
+		}
+	}
+	glslMemProgramCount = 0;
+}
+
+static unsigned int GLSL_CacheHash( const char *name, int attribs, const char *vpCode, const char *fpCode )
+{
+	unsigned int h = 2166136261u;
+	const char *parts[5];
+	int i, j;
+
+	parts[0] = name ? name : "";
+	parts[1] = vpCode ? vpCode : "";
+	parts[2] = fpCode ? fpCode : "";
+	parts[3] = (const char *)qglGetString( GL_RENDERER );
+	parts[4] = (const char *)qglGetString( GL_VERSION );
+	if ( !parts[3] ) parts[3] = "";
+	if ( !parts[4] ) parts[4] = "";
+	for ( i = 0; i < 5; i++ ) {
+		const unsigned char *p = (const unsigned char *)parts[i];
+		while ( *p ) {
+			h ^= *p++;
+			h *= 16777619u;
+		}
+		h ^= 0xffu;
+		h *= 16777619u;
+	}
+	for ( j = 0; j < 4; j++ ) {
+		h ^= (unsigned int)( ( attribs >> ( j * 8 ) ) & 0xff );
+		h *= 16777619u;
+	}
+	return h;
+}
+
+static qboolean GLSL_LoadCachedProgram( shaderProgram_t *program, const char *name, int attribs, const char *vpCode, const char *fpCode, unsigned int hash )
+{
+	char path[64];
+	void *buf = NULL;
+	long len;
+	const glslCacheHeader_t *hdr;
+	GLint linked = 0;
+
+	if ( !qglGetProgramBinaryOES || !qglProgramBinaryOES )
+		return qfalse;
+
+	Com_sprintf( path, sizeof( path ), "shadercache/%08x.bin", hash );
+	len = ri.FS_ReadFile( path, &buf );
+	if ( len < (long)sizeof( glslCacheHeader_t ) || !buf ) {
+		if ( buf ) ri.FS_FreeFile( buf );
+		glslCacheReadFail++;
+		return qfalse;
+	}
+	hdr = (const glslCacheHeader_t *)buf;
+	if ( hdr->magic != GLSL_CACHE_MAGIC || hdr->version != GLSL_CACHE_VERSION ||
+	     hdr->length == 0 || hdr->length != (unsigned int)( len - (long)sizeof( glslCacheHeader_t ) ) ) {
+		ri.FS_FreeFile( buf );
+		return qfalse;
+	}
+	qglGetError();
+	qglProgramBinaryOES( program->program, (GLenum)hdr->format, (const void *)( hdr + 1 ), (GLint)hdr->length );
+	qglGetProgramiv( program->program, GL_LINK_STATUS, &linked );
+	ri.FS_FreeFile( buf );
+	if ( !linked ) {
+		qglDeleteProgram( program->program );
+		program->program = qglCreateProgram();
+		return qfalse;
+	}
+	glslCacheHits++;
+	return qtrue;
+}
+
+static void GLSL_SaveCachedProgram( shaderProgram_t *program, const char *name, int attribs, const char *vpCode, const char *fpCode, unsigned int hash )
+{
+	char path[64];
+	GLint len = 0;
+	GLenum format = 0;
+	GLsizei written = 0;
+	void *data;
+	unsigned char *filebuf;
+	glslCacheHeader_t *hdr;
+
+	if ( !qglGetProgramBinaryOES || !qglProgramBinaryOES )
+		return;
+
+	qglGetProgramiv( program->program, GL_PROGRAM_BINARY_LENGTH_OES, &len );
+	if ( len <= 0 )
+		return;
+	data = ri.Malloc( len );
+	if ( !data )
+		return;
+	qglGetProgramBinaryOES( program->program, len, &written, &format, data );
+	if ( written <= 0 || written > len ) {
+		ri.Free( data );
+		return;
+	}
+	filebuf = (unsigned char *)ri.Malloc( sizeof( glslCacheHeader_t ) + (size_t)written );
+	if ( !filebuf ) {
+		ri.Free( data );
+		return;
+	}
+	hdr = (glslCacheHeader_t *)filebuf;
+	hdr->magic = GLSL_CACHE_MAGIC;
+	hdr->version = GLSL_CACHE_VERSION;
+	hdr->format = (unsigned int)format;
+	hdr->length = (unsigned int)written;
+	Com_Memcpy( hdr + 1, data, written );
+	Com_sprintf( path, sizeof( path ), "shadercache/%08x.bin", hash );
+	ri.FS_WriteFile( path, filebuf, (int)( sizeof( glslCacheHeader_t ) + (size_t)written ) );
+	ri.Free( filebuf );
+	ri.Free( data );
+	glslCacheSaved++;
+}
+
 static int GLSL_InitGPUShader2(shaderProgram_t * program, const char *name, int attribs, const char *vpCode, const char *fpCode)
 {
 	ri.Printf(PRINT_DEVELOPER, "------- GPU shader -------\n");
@@ -551,8 +742,19 @@ static int GLSL_InitGPUShader2(shaderProgram_t * program, const char *name, int 
 
 	Q_strncpyz(program->name, name, sizeof(program->name));
 
-	program->program = qglCreateProgram();
+	program->cacheHash = GLSL_CacheHash( name, attribs, vpCode, fpCode );
 	program->attribs = attribs;
+	program->program = GLSL_TakeMemCachedProgram( program->cacheHash );
+	if ( program->program ) {
+		glslCacheMemHits++;
+		return 1;
+	}
+
+	program->program = qglCreateProgram();
+
+	if ( GLSL_LoadCachedProgram( program, name, attribs, vpCode, fpCode, program->cacheHash ) ) {
+		return 1;
+	}
 
 	if (!(GLSL_CompileGPUShader(program->program, &program->vertexShader, vpCode, strlen(vpCode), GL_VERTEX_SHADER)))
 	{
@@ -617,6 +819,7 @@ static int GLSL_InitGPUShader2(shaderProgram_t * program, const char *name, int 
 		qglBindAttribLocation(program->program, ATTR_INDEX_TANGENT2, "attr_Tangent2");
 
 	GLSL_LinkProgram(program->program);
+	GLSL_SaveCachedProgram( program, name, attribs, vpCode, fpCode, program->cacheHash );
 
 	return 1;
 }
@@ -627,6 +830,7 @@ static int GLSL_InitGPUShader(shaderProgram_t * program, const char *name,
 {
 	char vpCode[32000];
 	char fpCode[32000];
+
 	char *postHeader;
 	int size;
 	int result;
@@ -946,7 +1150,11 @@ void GLSL_DeleteGPUShader(shaderProgram_t *program)
 			qglDeleteShader(program->fragmentShader);
 		}
 
-		qglDeleteProgram(program->program);
+		if ( program->cacheHash ) {
+			GLSL_StoreMemCachedProgram( program->cacheHash, program->program );
+		} else {
+			qglDeleteProgram( program->program );
+		}
 
 		if (program->uniformBuffer)
 		{
@@ -966,6 +1174,11 @@ void GLSL_InitGPUShaders(void)
 	int numGenShaders = 0, numLightShaders = 0, numEtcShaders = 0;
 
 	ri.Printf(PRINT_ALL, "------- GLSL_InitGPUShaders -------\n");
+
+	glslCacheHits = glslCacheSaved = 0;
+	glslCacheReadFail = glslCacheHdrFail = glslCacheLinkFail = 0;
+	glslCacheLogCount = 0;
+	glslCacheMemHits = 0;
 
 	R_IssuePendingRenderCommands();
 
@@ -1548,9 +1761,10 @@ void GLSL_InitGPUShaders(void)
 
 	endTime = ri.Milliseconds();
 
-	ri.Printf(PRINT_ALL, "loaded %i GLSL shaders (%i gen %i light %i etc) in %5.2f seconds\n", 
+	ri.Printf(PRINT_ALL, "loaded %i GLSL shaders (%i gen %i light %i etc) in %5.2f seconds (cache hits %i mem %i, saved %i, miss read %i hdr %i link %i)\n", 
 		numGenShaders + numLightShaders + numEtcShaders, numGenShaders, numLightShaders, 
-		numEtcShaders, (endTime - startTime) / 1000.0);
+		numEtcShaders, (endTime - startTime) / 1000.0, glslCacheHits, glslCacheMemHits, glslCacheSaved,
+		glslCacheReadFail, glslCacheHdrFail, glslCacheLinkFail);
 }
 
 void GLSL_ShutdownGPUShaders(void)

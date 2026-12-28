@@ -47,6 +47,7 @@ QGL_ARB_occlusion_query_PROCS;
 QGL_ARB_framebuffer_object_PROCS;
 QGL_ARB_vertex_array_object_PROCS;
 QGL_EXT_direct_state_access_PROCS;
+QGL_OES_get_program_binary_PROCS;
 #undef GLE
 
 #define GL_INDEX_TYPE		GL_UNSIGNED_SHORT
@@ -723,6 +724,7 @@ typedef struct shaderProgram_s
 	GLuint          vertexShader;
 	GLuint          fragmentShader;
 	uint32_t        attribs;	// vertex array attributes
+	unsigned int    cacheHash;	// shader cache key (renderer restart reuse)
 
 	// uniform parameters
 	GLint uniforms[UNIFORM_COUNT];
@@ -2253,6 +2255,7 @@ GLSL
 
 void GLSL_InitGPUShaders(void);
 void GLSL_ShutdownGPUShaders(void);
+void GLSL_ClearProgramCache(void);
 void GLSL_VertexAttribPointers(uint32_t attribBits);
 void GLSL_BindProgram(shaderProgram_t * program);
 
