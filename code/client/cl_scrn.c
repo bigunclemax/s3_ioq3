@@ -556,6 +556,12 @@ This is called every frame, and can also be called explicitly to flush
 text to the screen.
 ==================
 */
+#ifdef __QNXNTO__
+int qnx_dbg_field_acc = 0;
+int qnx_dbg_end_acc = 0;
+int qnx_dbg_frame_acc = 0;
+#endif
+
 void SCR_UpdateScreen( void ) {
 	static int	recursive;
 
@@ -574,6 +580,7 @@ void SCR_UpdateScreen( void ) {
 	{
 		// XXX
 		int in_anaglyphMode = Cvar_VariableIntegerValue("r_anaglyphMode");
+		int dbg_t0 = Sys_Milliseconds();
 		// if running in stereo, we need to draw the frame twice
 		if ( cls.glconfig.stereoEnabled || in_anaglyphMode) {
 			SCR_DrawScreenField( STEREO_LEFT );
@@ -582,10 +589,29 @@ void SCR_UpdateScreen( void ) {
 			SCR_DrawScreenField( STEREO_CENTER );
 		}
 
-		if ( com_speeds->integer ) {
-			re.EndFrame( &time_frontend, &time_backend );
-		} else {
-			re.EndFrame( NULL, NULL );
+#ifdef __QNXNTO__
+		if ( clc.state == CA_DISCONNECTED || clc.state == CA_ACTIVE )
+		{
+			extern int qnx_dbg_fps;
+			char dbg_fpsbuf[32];
+			float dbg_color[4] = { 1.0f, 1.0f, 0.0f, 1.0f };
+			Com_sprintf( dbg_fpsbuf, sizeof( dbg_fpsbuf ), "%d fps", qnx_dbg_fps );
+			SCR_DrawSmallStringExt( 8, 8, dbg_fpsbuf, dbg_color, qtrue, qtrue );
+		}
+#endif
+		{
+			int dbg_t1 = Sys_Milliseconds();
+			if ( com_speeds->integer ) {
+				re.EndFrame( &time_frontend, &time_backend );
+			} else {
+				re.EndFrame( NULL, NULL );
+			}
+			{
+				int dbg_t2 = Sys_Milliseconds();
+				qnx_dbg_field_acc += dbg_t1 - dbg_t0;
+				qnx_dbg_end_acc += dbg_t2 - dbg_t1;
+				qnx_dbg_frame_acc++;
+			}
 		}
 	}
 	

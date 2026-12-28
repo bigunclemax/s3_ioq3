@@ -22,6 +22,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cl_main.c  -- client main loop
 
 #include "client.h"
+
+#ifdef __QNXNTO__
+int qnx_dbg_fps = 0;
+#endif
 #include <limits.h>
 
 #include "../sys/sys_local.h"
@@ -3094,7 +3098,63 @@ void CL_Frame ( int msec ) {
 	CL_SetCGameTime();
 
 	// update the screen
+#ifdef __QNXNTO__
+	{
+		static int dbg_last = 0, dbg_frames = 0;
+		static int dbg_start = 0, dbg_test_ms = -1, dbg_quit_sent = 0;
+		static double dbg_render_ms = 0.0;
+		int dbg_t0 = Sys_Milliseconds();
+		SCR_UpdateScreen();
+		dbg_render_ms += (double)( Sys_Milliseconds() - dbg_t0 );
+		dbg_frames++;
+		if ( dbg_last == 0 ) {
+			dbg_last = Sys_Milliseconds();
+			dbg_start = dbg_last;
+		} else {
+			int dbg_now = Sys_Milliseconds();
+			if ( dbg_now - dbg_last >= 1000 ) {
+				double dbg_fps = dbg_frames * 1000.0 / (double)( dbg_now - dbg_last );
+				FILE *dbg_f = fopen( "/tmp/ioq3_fps.log", "a" );
+				qnx_dbg_fps = (int)( dbg_fps + 0.5 );
+				{
+					extern int qnx_dbg_field_acc, qnx_dbg_end_acc, qnx_dbg_frame_acc;
+					int dbg_field = qnx_dbg_frame_acc ? qnx_dbg_field_acc / qnx_dbg_frame_acc : 0;
+					int dbg_end = qnx_dbg_frame_acc ? qnx_dbg_end_acc / qnx_dbg_frame_acc : 0;
+					if ( dbg_f ) {
+						fprintf( dbg_f, "t=%d fps=%.1f avg_render_ms=%.2f field_ms=%d end_ms=%d state=%d frames=%d\n",
+							dbg_now, dbg_fps,
+							dbg_render_ms / (double)dbg_frames, dbg_field, dbg_end, clc.state, dbg_frames );
+						fclose( dbg_f );
+					}
+					qnx_dbg_field_acc = qnx_dbg_end_acc = qnx_dbg_frame_acc = 0;
+				}
+				if ( !dbg_quit_sent ) {
+					if ( dbg_test_ms < 0 ) {
+						const char *dbg_env = getenv( "IOQ3_TEST_MS" );
+						dbg_test_ms = dbg_env ? atoi( dbg_env ) : 0;
+					}
+					if ( dbg_test_ms > 0 && dbg_now - dbg_start >= dbg_test_ms ) {
+						Cbuf_AddText( "quit\n" );
+						dbg_quit_sent = 1;
+					} else {
+						FILE *dbg_q = fopen( "/tmp/ioq3_quit", "r" );
+						if ( dbg_q ) {
+							fclose( dbg_q );
+							remove( "/tmp/ioq3_quit" );
+							Cbuf_AddText( "quit\n" );
+							dbg_quit_sent = 1;
+						}
+					}
+				}
+				dbg_last = dbg_now;
+				dbg_frames = 0;
+				dbg_render_ms = 0.0;
+			}
+		}
+	}
+#else
 	SCR_UpdateScreen();
+#endif
 
 	// update audio
 	S_Update();

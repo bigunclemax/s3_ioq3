@@ -52,6 +52,10 @@ static cvar_t *in_joystick          = NULL;
 static cvar_t *in_joystickThreshold = NULL;
 static cvar_t *in_joystickNo        = NULL;
 static cvar_t *in_joystickUseAnalog = NULL;
+#ifdef __QNXNTO__
+static void IN_PadLog( const char *fmt, ... );
+#endif
+
 static int vidRestartTime = 0;
 
 static int in_eventTime = 0;
@@ -549,6 +553,13 @@ static void IN_InitJoystick( void )
 	Com_DPrintf( "Balls:      %d\n", SDL_JoystickNumBalls(stick) );
 	Com_DPrintf( "Use Analog: %s\n", in_joystickUseAnalog->integer ? "Yes" : "No" );
 	Com_DPrintf( "Is gamepad: %s\n", gamepad ? "Yes" : "No" );
+#ifdef __QNXNTO__
+	IN_PadLog( "init total=%d idx=%d name=%s gamepad=%d isGC=%d",
+		total, in_joystickNo->integer,
+		SDL_JoystickNameForIndex( in_joystickNo->integer ) ? SDL_JoystickNameForIndex( in_joystickNo->integer ) : "(null)",
+		gamepad ? 1 : 0,
+		SDL_IsGameController( in_joystickNo->integer ) );
+#endif
 
 	SDL_JoystickEventState(SDL_QUERY);
 	SDL_GameControllerEventState(SDL_QUERY);
@@ -717,6 +728,23 @@ static keyNum_t IN_UIKeyFor( SDL_GameControllerButton sdlButton )
 	}
 }
 
+#ifdef __QNXNTO__
+static void IN_PadLog( const char *fmt, ... )
+{
+	FILE *f;
+	va_list ap;
+	char buf[512];
+
+	f = fopen( "/tmp/ioq3_pad.log", "a" );
+	if ( !f ) return;
+	va_start( ap, fmt );
+	vsnprintf( buf, sizeof( buf ), fmt, ap );
+	va_end( ap );
+	fprintf( f, "%s\n", buf );
+	fclose( f );
+}
+#endif
+
 /*
 ===============
 IN_GamepadMove
@@ -749,6 +777,9 @@ static void IN_GamepadMove( void )
 
 			if (want != gamepadUIAxisKeys[i])
 			{
+#ifdef __QNXNTO__
+				IN_PadLog( "uiAxis i=%d want=%d old=%d", i, want, gamepadUIAxisKeys[i] );
+#endif
 				if (gamepadUIAxisKeys[i])
 					Com_QueueEvent(in_eventTime, SE_KEY, gamepadUIAxisKeys[i], qfalse, 0, NULL);
 				if (want)
@@ -786,6 +817,9 @@ static void IN_GamepadMove( void )
 				else
 					key = IN_KeyFor(sdlButton);
 				gamepadButtonKeys[i] = key;
+#ifdef __QNXNTO__
+				IN_PadLog( "button i=%d sdl=%d down=1 key=%d uiMode=%d catcher=0x%x", i, (int)sdlButton, (int)key, uiMode ? 1 : 0, Key_GetCatcher() );
+#endif
 				Com_QueueEvent(in_eventTime, SE_KEY, key, qtrue, 0, NULL);
 			}
 			else
@@ -793,6 +827,9 @@ static void IN_GamepadMove( void )
 				key = gamepadButtonKeys[i];
 				if (!key)
 					key = IN_KeyFor(sdlButton);
+#ifdef __QNXNTO__
+				IN_PadLog( "button i=%d sdl=%d down=0 key=%d uiMode=%d catcher=0x%x", i, (int)sdlButton, (int)key, uiMode ? 1 : 0, Key_GetCatcher() );
+#endif
 				Com_QueueEvent(in_eventTime, SE_KEY, key, qfalse, 0, NULL);
 				gamepadButtonKeys[i] = 0;
 			}
@@ -1160,6 +1197,16 @@ static void IN_TouchToVirtual( const SDL_Event *e, int *vx, int *vy )
 static void IN_ProcessTouch( const SDL_Event *e )
 {
 	int vx, vy;
+	{
+		FILE *tf = fopen( "/tmp/ioq3_touch.log", "a" );
+		if ( tf ) {
+			fprintf( tf, "ev=%d id=%d x=%.4f y=%.4f catcher=0x%x active=%d\n",
+				e->type, (int)e->tfinger.fingerId, e->tfinger.x, e->tfinger.y,
+				Key_GetCatcher(), touchActive );
+			fclose( tf );
+		}
+	}
+
 	if ( e->type == SDL_FINGERUP && touchActive && e->tfinger.fingerId == touchFinger ) {
 		IN_TouchToVirtual( e, &vx, &vy );
 		if ( ( vx != touchLastVX || vy != touchLastVY ) && ( Key_GetCatcher() & KEYCATCH_UI ) ) {

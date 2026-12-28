@@ -22,7 +22,79 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "tr_local.h"
 #include "tr_fbo.h"
 #include "tr_dsa.h"
+#include <stdio.h>
+#ifdef __QNXNTO__
+#include <time.h>
+#endif
 
+
+#ifdef __QNXNTO__
+#define QNX_PROF_CATS 10
+static double qnxProfMs[QNX_PROF_CATS];
+static int qnxProfSurfs[QNX_PROF_CATS];
+static int qnxProfFrames;
+static int qnxProfLastLog;
+static const char *qnxProfNames[QNX_PROF_CATS] = {
+	"portal", "sky", "opaque", "decal", "blend0", "additive",
+	"blend236", "shadow", "near", "portalView"
+};
+
+static long long QNX_ProfNowUs( void )
+{
+	struct timespec ts;
+	clock_gettime( CLOCK_MONOTONIC, &ts );
+	return (long long)ts.tv_sec * 1000000LL + ts.tv_nsec / 1000LL;
+}
+
+static int QNX_ProfCat( int sort )
+{
+	if ( sort <= SS_PORTAL ) return 0;
+	if ( sort == SS_ENVIRONMENT ) return 1;
+	if ( sort <= SS_OPAQUE ) return 2;
+	if ( sort <= SS_UNDERWATER ) return 3;
+	if ( sort == SS_BLEND0 ) return 4;
+	if ( sort == SS_BLEND1 ) return 5;
+	if ( sort <= SS_BLEND6 ) return 6;
+	if ( sort == SS_STENCIL_SHADOW ) return 7;
+	return 8;
+}
+
+static void QNX_ProfLog( int force )
+{
+	int now = Sys_Milliseconds();
+	int i;
+	FILE *f;
+
+	if ( !qnxProfLastLog ) {
+		qnxProfLastLog = now;
+		return;
+	}
+	if ( !force && now - qnxProfLastLog < 1000 ) {
+		return;
+	}
+	if ( qnxProfFrames <= 0 ) {
+		qnxProfLastLog = now;
+		return;
+	}
+	f = fopen( "/tmp/ioq3_passes.log", "a" );
+	if ( f ) {
+		fprintf( f, "t=%d frames=%d dt=%.2f ms/frame:", now, qnxProfFrames, ( now - qnxProfLastLog ) / (double)qnxProfFrames );
+		for ( i = 0; i < QNX_PROF_CATS; i++ ) {
+			fprintf( f, " %s=%.2f", qnxProfNames[i], qnxProfMs[i] / qnxProfFrames );
+		}
+		fprintf( f, " | surfs:" );
+		for ( i = 0; i < QNX_PROF_CATS; i++ ) {
+			fprintf( f, " %s=%d", qnxProfNames[i], qnxProfSurfs[i] / qnxProfFrames );
+		}
+		fprintf( f, "\n" );
+		fclose( f );
+	}
+	memset( qnxProfMs, 0, sizeof( qnxProfMs ) );
+	memset( qnxProfSurfs, 0, sizeof( qnxProfSurfs ) );
+	qnxProfFrames = 0;
+	qnxProfLastLog = now;
+}
+#endif
 
 backEndData_t	*backEndData;
 backEndState_t	backEnd;
@@ -444,6 +516,12 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	int				oldSort;
 	double			originalTime;
 	FBO_t*			fbo = NULL;
+#ifdef __QNXNTO__
+	qboolean		prof = ( r_qnxProf && r_qnxProf->integer && !backEnd.depthFill );
+	qboolean		profPortal = ( prof && backEnd.viewParms.isPortal );
+	int			profCat = -1;
+	long long		profStart = 0;
+#endif
 
 	// save original time for entity shader offsets
 	originalTime = backEnd.refdef.floatTime;
@@ -463,6 +541,23 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	oldSort = -1;
 
 	backEnd.pc.c_surfaces += numDrawSurfs;
+
+#ifdef __QNXNTO__
+	if ( prof && !profPortal ) {
+		int pi;
+		for ( pi = 0; pi < numDrawSurfs; pi++ ) {
+			shader_t *ps;
+			int pe, pf, pd, pps;
+			R_DecomposeSort( drawSurfs[pi].sort, &pe, &ps, &pf, &pd, &pps );
+			if ( ps ) {
+				qnxProfSurfs[QNX_ProfCat( ps->sort )]++;
+			}
+		}
+	}
+	if ( prof ) {
+		profStart = QNX_ProfNowUs();
+	}
+#endif
 
 	for (i = 0, drawSurf = drawSurfs ; i < numDrawSurfs ; i++, drawSurf++) {
 		if ( drawSurf->sort == (unsigned)oldSort && drawSurf->cubemapIndex == oldCubemapIndex) {
@@ -490,6 +585,21 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 			if (oldShader != NULL) {
 				RB_EndSurface();
 			}
+#ifdef __QNXNTO__
+			if ( prof && !profPortal ) {
+				int newCat = QNX_ProfCat( shader->sort );
+				if ( newCat != profCat ) {
+					long long pnow = QNX_ProfNowUs();
+					if ( profCat >= 0 ) {
+						qglFinish();
+						pnow = QNX_ProfNowUs();
+						qnxProfMs[profCat] += ( pnow - profStart ) / 1000.0;
+					}
+					profCat = newCat;
+					profStart = pnow;
+				}
+			}
+#endif
 			RB_BeginSurface( shader, fogNum, cubemapIndex );
 			backEnd.pc.c_surfBatches++;
 			oldShader = shader;
@@ -605,6 +715,23 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	if (oldShader != NULL) {
 		RB_EndSurface();
 	}
+
+#ifdef __QNXNTO__
+	if ( prof ) {
+		long long pnow;
+		qglFinish();
+		pnow = QNX_ProfNowUs();
+		if ( profPortal ) {
+			qnxProfMs[QNX_PROF_CATS - 1] += ( pnow - profStart ) / 1000.0;
+		} else {
+			if ( profCat >= 0 ) {
+				qnxProfMs[profCat] += ( pnow - profStart ) / 1000.0;
+			}
+			qnxProfFrames++;
+			QNX_ProfLog( 0 );
+		}
+	}
+#endif
 
 	if (glRefConfig.framebufferObject)
 		FBO_Bind(fbo);
