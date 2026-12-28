@@ -1070,7 +1070,13 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 		return 0;
 
 	case UI_VERIFY_CDKEY:
+#ifdef __QNXNTO__
+		// Ford SYNC 3 head unit has no text keyboard to enter a retail CD key.
+		// This port is used offline; skip the UI CD-key validation prompt.
+		return qtrue;
+#else
 		return CL_CDKeyValidate(VMA(1), VMA(2));
+#endif
 		
 	default:
 		Com_Error( ERR_DROP, "Bad UI system trap: %ld", (long int) args[0] );
