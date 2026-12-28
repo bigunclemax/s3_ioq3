@@ -25,4 +25,8 @@ list(APPEND COMMON_LIBRARIES
 if(CMAKE_C_COMPILER MATCHES "qnx")
     list(REMOVE_ITEM COMMON_LIBRARIES dl)
     list(APPEND COMMON_LIBRARIES socket)
+    # QNX libc exports mq_* stubs that return ENOSYS. libmq must be a direct
+    # dependency of the executable so its implementations win over the libc
+    # stubs for libs3input/SDL (which arrive via transitive NEEDED entries).
+    list(APPEND COMMON_LIBRARIES -Wl,--no-as-needed -l:libmq.so.1 -Wl,--as-needed)
 endif()
