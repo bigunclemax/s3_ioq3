@@ -52,10 +52,16 @@ static cvar_t *in_joystick          = NULL;
 static cvar_t *in_joystickThreshold = NULL;
 static cvar_t *in_joystickNo        = NULL;
 static cvar_t *in_joystickUseAnalog = NULL;
-
 static int vidRestartTime = 0;
 
 static int in_eventTime = 0;
+
+#ifdef __QNXNTO__
+static qboolean touchActive = qfalse;
+static SDL_FingerID touchFinger = 0;
+static int touchLastVX = 0;
+static int touchLastVY = 0;
+#endif
 
 static SDL_Window *SDL_window = NULL;
 
@@ -445,6 +451,9 @@ struct
 	unsigned int oldhats;
 } stick_state;
 
+static int gamepadButtonKeys[SDL_CONTROLLER_BUTTON_MAX];
+static int gamepadUIAxisKeys[2];
+
 
 /*
 ===============
@@ -466,6 +475,8 @@ static void IN_InitJoystick( void )
 	stick = NULL;
 	gamepad = NULL;
 	memset(&stick_state, '\0', sizeof (stick_state));
+	memset(gamepadButtonKeys, 0, sizeof (gamepadButtonKeys));
+	memset(gamepadUIAxisKeys, 0, sizeof (gamepadUIAxisKeys));
 
 	// SDL 2.0.4 requires SDL_INIT_JOYSTICK to be initialized separately from
 	// SDL_INIT_GAMECONTROLLER for SDL_JoystickOpen() to work correctly,
@@ -682,6 +693,30 @@ static keyNum_t IN_KeyFor( SDL_GameControllerButton sdlButton )
 	return 0;
 }
 
+static keyNum_t IN_UIKeyFor( SDL_GameControllerButton sdlButton )
+{
+	switch ( sdlButton )
+	{
+		case SDL_CONTROLLER_BUTTON_A:
+			return K_ENTER;
+		case SDL_CONTROLLER_BUTTON_B:
+		case SDL_CONTROLLER_BUTTON_BACK:
+		case SDL_CONTROLLER_BUTTON_GUIDE:
+		case SDL_CONTROLLER_BUTTON_START:
+			return K_ESCAPE;
+		case SDL_CONTROLLER_BUTTON_DPAD_UP:
+			return K_UPARROW;
+		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+			return K_DOWNARROW;
+		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+			return K_LEFTARROW;
+		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+			return K_RIGHTARROW;
+		default:
+			return IN_KeyFor( sdlButton );
+	}
+}
+
 /*
 ===============
 IN_GamepadMove
@@ -692,8 +727,47 @@ static void IN_GamepadMove( void )
 	int i;
 	int translatedAxes[MAX_JOYSTICK_AXIS];
 	qboolean translatedAxesSet[MAX_JOYSTICK_AXIS];
+	qboolean uiMode = (Key_GetCatcher() & KEYCATCH_UI) != 0;
 
 	SDL_GameControllerUpdate();
+
+	// In menus the Q3 UI only understands keyboard/mouse keys; translate the
+	// standard gamepad layout to arrows/Enter/Escape while the UI catches keys.
+	if (uiMode)
+	{
+		static const int negUIKey[2] = { K_LEFTARROW, K_UPARROW };
+		static const int posUIKey[2] = { K_RIGHTARROW, K_DOWNARROW };
+		for (i = 0; i < 2; i++)
+		{
+			int av = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTX + i);
+			float af = (float)av / 32767.0f;
+			int want = 0;
+			if (af <= -in_joystickThreshold->value)
+				want = negUIKey[i];
+			else if (af >= in_joystickThreshold->value)
+				want = posUIKey[i];
+
+			if (want != gamepadUIAxisKeys[i])
+			{
+				if (gamepadUIAxisKeys[i])
+					Com_QueueEvent(in_eventTime, SE_KEY, gamepadUIAxisKeys[i], qfalse, 0, NULL);
+				if (want)
+					Com_QueueEvent(in_eventTime, SE_KEY, want, qtrue, 0, NULL);
+				gamepadUIAxisKeys[i] = want;
+			}
+		}
+	}
+	else
+	{
+		for (i = 0; i < 2; i++)
+		{
+			if (gamepadUIAxisKeys[i])
+			{
+				Com_QueueEvent(in_eventTime, SE_KEY, gamepadUIAxisKeys[i], qfalse, 0, NULL);
+				gamepadUIAxisKeys[i] = 0;
+			}
+		}
+	}
 
 	// check buttons
 	for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++)
@@ -702,7 +776,26 @@ static void IN_GamepadMove( void )
 		qboolean pressed = SDL_GameControllerGetButton(gamepad, sdlButton);
 		if (pressed != stick_state.buttons[i])
 		{
-			Com_QueueEvent(in_eventTime, SE_KEY, IN_KeyFor(sdlButton), pressed, 0, NULL);
+			int key;
+			if (pressed)
+			{
+				if (sdlButton == SDL_CONTROLLER_BUTTON_START)
+					key = K_ESCAPE;
+				else if (uiMode)
+					key = IN_UIKeyFor(sdlButton);
+				else
+					key = IN_KeyFor(sdlButton);
+				gamepadButtonKeys[i] = key;
+				Com_QueueEvent(in_eventTime, SE_KEY, key, qtrue, 0, NULL);
+			}
+			else
+			{
+				key = gamepadButtonKeys[i];
+				if (!key)
+					key = IN_KeyFor(sdlButton);
+				Com_QueueEvent(in_eventTime, SE_KEY, key, qfalse, 0, NULL);
+				gamepadButtonKeys[i] = 0;
+			}
 			stick_state.buttons[i] = pressed;
 		}
 	}
@@ -831,7 +924,11 @@ static void IN_JoyMove( void )
 	}
 
 	if (!stick)
+	{
+		if (in_joystick && in_joystick->integer)
+			SDL_GameControllerUpdate();
 		return;
+	}
 
 	SDL_JoystickUpdate();
 
@@ -1022,6 +1119,92 @@ static void IN_JoyMove( void )
 	stick_state.oldaxes = axes;
 }
 
+#ifdef __QNXNTO__
+/*
+===============
+IN_TouchToVirtual / IN_ProcessTouch
+===============
+The SYNC 3 panel has no keyboard/mouse; SDL QNX delivers touch as SDL_FINGER*.
+Quake 3 UI only understands relative mouse motion, and SDL's own synthetic
+touch-to-mouse suppresses the initial motion (cursor stays at old position).
+Translate finger events into relative UI mouse motion ourselves; on finger
+down clamp the cursor to the known left edge first, then move it to the
+touched UI coordinate and click.
+*/
+static void IN_TouchToVirtual( const SDL_Event *e, int *vx, int *vy )
+{
+	SDL_Window *win = SDL_GetWindowFromID( e->tfinger.windowID );
+	int ww = 0, wh = 0, px, py;
+	float xscale, yscale, bias = 0.0f;
+
+	if ( !win ) win = SDL_window;
+	if ( !win ) { *vx = *vy = 0; return; }
+	SDL_GetWindowSize( win, &ww, &wh );
+	if ( ww <= 0 || wh <= 0 ) { *vx = *vy = 0; return; }
+
+	px = (int)( e->tfinger.x * (float)ww + 0.5f );
+	py = (int)( e->tfinger.y * (float)wh + 0.5f );
+	if ( px < 0 ) px = 0; else if ( px >= ww ) px = ww - 1;
+	if ( py < 0 ) py = 0; else if ( py >= wh ) py = wh - 1;
+
+	xscale = ww / 640.0f;
+	yscale = wh / 480.0f;
+	if ( ww * 480 > wh * 640 ) {
+		bias = 0.5f * ( ww - wh * ( 640.0f / 480.0f ) );
+		xscale = yscale;
+	}
+	*vx = (int)( ( px - bias ) / xscale );
+	*vy = (int)( py / yscale );
+}
+
+static void IN_ProcessTouch( const SDL_Event *e )
+{
+	int vx, vy;
+	if ( e->type == SDL_FINGERUP && touchActive && e->tfinger.fingerId == touchFinger ) {
+		IN_TouchToVirtual( e, &vx, &vy );
+		if ( ( vx != touchLastVX || vy != touchLastVY ) && ( Key_GetCatcher() & KEYCATCH_UI ) ) {
+			Com_QueueEventEx( in_eventTime, SE_MOUSE, vx - touchLastVX, vy - touchLastVY, 0, NULL, qfalse );
+		}
+		Com_QueueEvent( in_eventTime, SE_KEY, K_MOUSE1, qfalse, 0, NULL );
+		touchActive = qfalse;
+		return;
+	}
+
+	if ( !( Key_GetCatcher() & KEYCATCH_UI ) ) {
+		return;
+	}
+
+	if ( e->type == SDL_FINGERDOWN ) {
+		if ( touchActive ) return; /* ignore extra fingers */
+		IN_TouchToVirtual( e, &vx, &vy );
+
+		/* The retail Q3 UI clamps its internal cursor to 0..640 (not
+		 * -bias..640+bias), so parking it at the far left puts cursorx=0,
+		 * which is drawn at the left edge of the pillarboxed 4:3 canvas.
+		 * vx is already in that 640-wide virtual UI space. */
+		touchActive = qtrue;
+		touchFinger = e->tfinger.fingerId;
+		Com_QueueEventEx( in_eventTime, SE_MOUSE, -8192, -8192, 0, NULL, qfalse );
+		if ( vx || vy )
+			Com_QueueEventEx( in_eventTime, SE_MOUSE, vx, vy, 0, NULL, qfalse );
+		Com_QueueEvent( in_eventTime, SE_KEY, K_MOUSE1, qtrue, 0, NULL );
+		touchLastVX = vx;
+		touchLastVY = vy;
+		return;
+	}
+
+	if ( e->type == SDL_FINGERMOTION ) {
+		if ( !touchActive || e->tfinger.fingerId != touchFinger ) return;
+		IN_TouchToVirtual( e, &vx, &vy );
+		if ( vx != touchLastVX || vy != touchLastVY ) {
+			Com_QueueEventEx( in_eventTime, SE_MOUSE, vx - touchLastVX, vy - touchLastVY, 0, NULL, qfalse );
+			touchLastVX = vx;
+			touchLastVY = vy;
+		}
+	}
+}
+#endif
+
 /*
 ===============
 IN_ProcessEvents
@@ -1151,6 +1334,14 @@ static void IN_ProcessEvents( void )
 					Com_QueueEvent( in_eventTime, SE_KEY, K_MWHEELDOWN, qfalse, 0, NULL );
 				}
 				break;
+
+#ifdef __QNXNTO__
+			case SDL_FINGERDOWN:
+			case SDL_FINGERMOTION:
+			case SDL_FINGERUP:
+				IN_ProcessTouch( &e );
+				break;
+#endif
 
 			case SDL_CONTROLLERDEVICEADDED:
 			case SDL_CONTROLLERDEVICEREMOVED:
@@ -1311,6 +1502,11 @@ void IN_Init( void *windowData )
 	SDL_EventState( SDL_DROPFILE, SDL_ENABLE );
 #endif
 
+#ifdef __QNXNTO__
+	/* We translate SDL_FINGER* to relative UI mouse motion ourselves; SDL's
+	   synthetic touch-to-mouse does not work in Q3's relative-mouse UI. */
+	SDL_SetHint( SDL_HINT_TOUCH_MOUSE_EVENTS, "0" );
+#endif
 	SDL_StartTextInput( );
 
 	mouseAvailable = ( in_mouse->value != 0 );
