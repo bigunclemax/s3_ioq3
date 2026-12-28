@@ -267,7 +267,10 @@ static void GLSL_GetShaderHeader( GLenum shaderType, const GLchar *extra, char *
 
 		if (qglesMajorVersion >= 2)
 		{
-			Q_strcat(dest, size, "precision mediump float;\n");
+			if (shaderType == GL_VERTEX_SHADER)
+				Q_strcat(dest, size, "precision highp float;\n");
+			else
+				Q_strcat(dest, size, "precision mediump float;\n");
 			Q_strcat(dest, size, "precision mediump sampler2DShadow;\n");
 		}
 
@@ -298,8 +301,14 @@ static void GLSL_GetShaderHeader( GLenum shaderType, const GLchar *extra, char *
 				Q_strcat(dest, size, extra);
 			}
 
-			Q_strcat(dest, size, "precision mediump float;\n");
+			if (shaderType == GL_VERTEX_SHADER)
+				Q_strcat(dest, size, "precision highp float;\n");
+			else
+				Q_strcat(dest, size, "precision mediump float;\n");
 
+			/* PowerVR SGX544: interpolate varyings in mediump (highp varyings
+			 * are much slower); keep vertex/fragment math highp. */
+			Q_strcat(dest, size, "#define varying varying mediump\n");
 
 			if (glRefConfig.shadowSamplers)
 			{
@@ -824,6 +833,66 @@ static int GLSL_InitGPUShader2(shaderProgram_t * program, const char *name, int 
 	return 1;
 }
 
+/*
+ * With fragment shaders defaulting to mediump and vertex shaders to highp,
+ * uniforms declared in both stages must use the same precision or PowerVR
+ * refuses to link. These shared uniforms are small colors/flags, so declare
+ * them mediump in the vertex stage as well.
+ */
+static void GLSL_AddSharedUniformPrecision( char *code, int bufSize )
+{
+	static const char *sharedNames[] = {
+		"u_Color", "u_EnableTextures", "u_ViewInfo", "u_ToneMinAvgMaxLinear"
+	};
+	char *p = code;
+	char *end = code + strlen( code );
+
+	while ( p < end )
+	{
+		char *line = p;
+		char *lineEnd = (char *)memchr( p, '\n', end - p );
+		char *q;
+		int i, len;
+		int insertAt = -1;
+
+		if ( !lineEnd )
+			lineEnd = end;
+
+		q = line;
+		while ( q < lineEnd && ( *q == ' ' || *q == '\t' ) )
+			q++;
+
+		if ( q + 7 <= lineEnd && !strncmp( q, "uniform", 7 ) &&
+		     q + 7 < lineEnd && ( q[7] == ' ' || q[7] == '\t' ) )
+		{
+			for ( i = 0; i < (int)( sizeof( sharedNames ) / sizeof( sharedNames[0] ) ); i++ )
+			{
+				char *n = strstr( q, sharedNames[i] );
+				if ( n && n < lineEnd )
+				{
+					insertAt = (int)( q + 7 - code );
+					break;
+				}
+			}
+		}
+
+		if ( insertAt >= 0 )
+		{
+			len = (int)strlen( code );
+			if ( len + 8 + 1 > bufSize )
+				return;
+			memmove( code + insertAt + 8, code + insertAt, len - insertAt + 1 );
+			memcpy( code + insertAt, " mediump", 8 );
+			p = code + insertAt + 8 + 7;
+			end = code + len + 8;
+		}
+		else
+		{
+			p = ( lineEnd < end ) ? lineEnd + 1 : end;
+		}
+	}
+}
+
 static int GLSL_InitGPUShader(shaderProgram_t * program, const char *name,
 	int attribs, qboolean fragmentShader, const GLchar *extra, qboolean addHeader,
 	const char *fallback_vp, const char *fallback_fp)
@@ -871,6 +940,9 @@ static int GLSL_InitGPUShader(shaderProgram_t * program, const char *name,
 			return 0;
 		}
 	}
+
+	if ( qglesMajorVersion >= 2 )
+		GLSL_AddSharedUniformPrecision( vpCode, sizeof( vpCode ) );
 
 	result = GLSL_InitGPUShader2(program, name, attribs, vpCode, fragmentShader ? fpCode : NULL);
 
