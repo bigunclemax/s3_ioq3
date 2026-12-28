@@ -1956,19 +1956,21 @@ static int         eventTail = 0;
 
 /*
 ================
-Com_QueueEvent
+Com_QueueEventEx
 
 A time of 0 will get the current time
 Ptr should either be null, or point to a block of data that can
 be freed by the game later.
+When allowMerge is qfalse, a mouse event is never folded into the
+preceding queued mouse event (needed for absolute touch repositioning).
 ================
 */
-void Com_QueueEvent( int time, sysEventType_t type, int value, int value2, int ptrLength, void *ptr )
+void Com_QueueEventEx( int time, sysEventType_t type, int value, int value2, int ptrLength, void *ptr, qboolean allowMerge )
 {
 	sysEvent_t  *ev;
 
 	// combine mouse movement with previous mouse event
-	if ( type == SE_MOUSE && eventHead != eventTail )
+	if ( allowMerge && type == SE_MOUSE && eventHead != eventTail )
 	{
 		ev = &eventQueue[ ( eventHead + MAX_QUEUED_EVENTS - 1 ) & MASK_QUEUED_EVENTS ];
 
@@ -2006,6 +2008,11 @@ void Com_QueueEvent( int time, sysEventType_t type, int value, int value2, int p
 	ev->evValue2 = value2;
 	ev->evPtrLength = ptrLength;
 	ev->evPtr = ptr;
+}
+
+void Com_QueueEvent( int time, sysEventType_t type, int value, int value2, int ptrLength, void *ptr )
+{
+	Com_QueueEventEx( time, type, value, value2, ptrLength, ptr, qtrue );
 }
 
 /*
