@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "tr_fbo.h"
 #include "tr_dsa.h"
 
+
 backEndData_t	*backEndData;
 backEndState_t	backEnd;
 
@@ -436,6 +437,8 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	int				pshadowed, oldPshadowed;
 	int             cubemapIndex, oldCubemapIndex;
 	qboolean		depthRange, oldDepthRange, isCrosshair, wasCrosshair;
+	qboolean		oldEntityIsModel = qfalse;
+	qboolean		newEntityIsModel;
 	int				i;
 	drawSurf_t		*drawSurf;
 	int				oldSort;
@@ -473,13 +476,17 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 		oldSort = (int)drawSurf->sort;
 		R_DecomposeSort( drawSurf->sort, &entityNum, &shader, &fogNum, &dlighted, &pshadowed );
 		cubemapIndex = drawSurf->cubemapIndex;
+		newEntityIsModel = ( entityNum != REFENTITYNUM_WORLD &&
+			backEnd.refdef.entities[entityNum].e.reType == RT_MODEL );
 
 		//
 		// change the tess parameters if needed
 		// a "entityMergable" shader is a shader that can have surfaces from separate
-		// entities merged into a single batch, like smoke and blood puff sprites
+		// entities merged into a single batch, like smoke and blood puff sprites.
+		// Non-model entities (sprites, beams, lightning, rails) are already in world
+		// space, so they can also be merged safely across entities.
 		if ( shader != NULL && ( shader != oldShader || fogNum != oldFogNum || dlighted != oldDlighted || pshadowed != oldPshadowed || cubemapIndex != oldCubemapIndex
-			|| ( entityNum != oldEntityNum && !shader->entityMergable ) ) ) {
+			|| ( entityNum != oldEntityNum && !( shader->entityMergable || ( !oldEntityIsModel && !newEntityIsModel ) ) ) ) ) {
 			if (oldShader != NULL) {
 				RB_EndSurface();
 			}
@@ -585,6 +592,7 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 			}
 
 			oldEntityNum = entityNum;
+			oldEntityIsModel = newEntityIsModel;
 		}
 
 		// add the triangles for this surface
