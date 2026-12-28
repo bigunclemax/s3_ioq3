@@ -296,6 +296,7 @@ void main()
 	vec4 diffuse = texture2D(u_DiffuseMap, texCoords);
 	
 	float alpha = diffuse.a * var_Color.a;
+#ifdef USE_ALPHATEST
 	if (u_AlphaTest == 1)
 	{
 		if (alpha == 0.0)
@@ -311,6 +312,7 @@ void main()
 		if (alpha < 0.5)
 			discard;
 	}
+#endif
 
 #if defined(USE_LIGHT) && !defined(USE_FAST_LIGHT)
 	L = var_LightDir.xyz;

@@ -2331,6 +2331,11 @@ static void CollapseStagesToLightall(shaderStage_t *diffuse,
 		defs |= LIGHTDEF_USE_TCGEN_AND_TCMOD;
 	}
 
+	if (diffuse->stateBits & GLS_ATEST_BITS)
+	{
+		defs |= LIGHTDEF_USE_ALPHATEST;
+	}
+
 	//ri.Printf(PRINT_ALL, ".\n");
 
 	diffuse->glslShaderGroup = tr.lightallShader;
@@ -2615,6 +2620,8 @@ static int CollapseStagesToGLSL(void)
 
 			pStage->glslShaderGroup = tr.lightallShader;
 			pStage->glslShaderIndex = LIGHTDEF_USE_LIGHTMAP;
+			if (pStage->stateBits & GLS_ATEST_BITS)
+				pStage->glslShaderIndex |= LIGHTDEF_USE_ALPHATEST;
 			pStage->bundle[TB_LIGHTMAP] = pStage->bundle[TB_DIFFUSEMAP];
 			pStage->bundle[TB_DIFFUSEMAP].image[0] = tr.whiteImage;
 			pStage->bundle[TB_DIFFUSEMAP].isLightmap = qfalse;
@@ -2642,6 +2649,8 @@ static int CollapseStagesToGLSL(void)
 
 				if (pStage->bundle[0].tcGen != TCGEN_TEXTURE || pStage->bundle[0].numTexMods != 0)
 					pStage->glslShaderIndex |= LIGHTDEF_USE_TCGEN_AND_TCMOD;
+				if (pStage->stateBits & GLS_ATEST_BITS)
+					pStage->glslShaderIndex |= LIGHTDEF_USE_ALPHATEST;
 			}
 		}
 	}

@@ -1184,7 +1184,7 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 
 				if (pStage->stateBits & GLS_ATEST_BITS)
 				{
-					index |= LIGHTDEF_USE_TCGEN_AND_TCMOD;
+					index |= LIGHTDEF_USE_ALPHATEST;
 				}
 
 				sp = &pStage->glslShaderGroup[index];
@@ -1209,7 +1209,7 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 
 				if (pStage->stateBits & GLS_ATEST_BITS)
 				{
-					shaderAttribs |= GENERICDEF_USE_TCGEN_AND_TCMOD;
+					shaderAttribs |= GENERICDEF_USE_ALPHATEST;
 				}
 
 				sp = &tr.genericShader[shaderAttribs];

@@ -1305,6 +1305,9 @@ void GLSL_InitGPUShaders(void)
 		if (i & GENERICDEF_USE_RGBAGEN)
 			Q_strcat(extradefines, 1024, "#define USE_RGBAGEN\n");
 
+		if (i & GENERICDEF_USE_ALPHATEST)
+			Q_strcat(extradefines, 1024, "#define USE_ALPHATEST\n");
+
 		if (!GLSL_InitGPUShader(&tr.genericShader[i], "generic", attribs, qtrue, extradefines, qtrue, fallbackShader_generic_vp, fallbackShader_generic_fp))
 		{
 			ri.Error(ERR_FATAL, "Could not load generic shader!");
@@ -1521,6 +1524,9 @@ void GLSL_InitGPUShaders(void)
 			Q_strcat(extradefines, 1024, "#define USE_TCGEN\n");
 			Q_strcat(extradefines, 1024, "#define USE_TCMOD\n");
 		}
+
+		if (i & LIGHTDEF_USE_ALPHATEST)
+			Q_strcat(extradefines, 1024, "#define USE_ALPHATEST\n");
 
 		if (i & LIGHTDEF_ENTITY_VERTEX_ANIMATION)
 		{
@@ -1950,6 +1956,11 @@ shaderProgram_t *GLSL_GetGenericShaderProgram(int stage)
 	if (pStage->bundle[0].numTexMods)
 	{
 		shaderAttribs |= GENERICDEF_USE_TCGEN_AND_TCMOD;
+	}
+
+	if (pStage->stateBits & GLS_ATEST_BITS)
+	{
+		shaderAttribs |= GENERICDEF_USE_ALPHATEST;
 	}
 
 	return &tr.genericShader[shaderAttribs];

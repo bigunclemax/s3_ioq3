@@ -12,6 +12,7 @@ void main()
 	vec4 color  = texture2D(u_DiffuseMap, var_DiffuseTex);
 
 	float alpha = color.a * var_Color.a;
+#ifdef USE_ALPHATEST
 	if (u_AlphaTest == 1)
 	{
 		if (alpha == 0.0)
@@ -27,6 +28,7 @@ void main()
 		if (alpha < 0.5)
 			discard;
 	}
+#endif
 	
 	gl_FragColor.rgb = color.rgb * var_Color.rgb;
 	gl_FragColor.a = alpha;
